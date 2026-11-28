@@ -57,10 +57,11 @@ release_profiles:
     # -1 表示无限保留 Prerelease 发布。
     max_count: -1
     publish:
-      pypi: true
-      ghcr: true
-      dockerhub: true
-      chart_oci: true
+      # Fork 预览：只验证 Wheel 与 Release 正文，不推镜像/Chart/PyPI。
+      pypi: false
+      ghcr: false
+      dockerhub: false
+      chart_oci: false
       github_release: true
 
   draft:
