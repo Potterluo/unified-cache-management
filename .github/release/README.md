@@ -348,8 +348,12 @@ Release notes show version-pinned installation commands only after a complete
 Python-index publication receipt is available. Each Runtime capability then
 shows one meta-package extra in the Wheel column. Official PyPI commands use the
 default index; Fork commands include both index URLs. Package
-names, versions, and extras come from the receipt. Without a complete receipt,
-the Wheel column keeps its architecture-specific GitHub Release links.
+names, versions, and extras come from the receipt. Every row also carries one
+Shields `github/downloads` badge per architecture that links straight to its
+GitHub Release Wheel, so the file stays one click away with or without a
+receipt. The badge addresses the asset by name because Nightly and Draft Tags
+contain a slash that a Shields path cannot carry, and asset names are already
+version-pinned.
 
 Release notes preserve the existing body and append pipeline status and artifact
 tables in a section delimited by `<!-- ucm-release:begin -->` and

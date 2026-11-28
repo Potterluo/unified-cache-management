@@ -770,6 +770,24 @@ def _product_title(runtime_repository: str) -> tuple[int, str]:
     return known.get(name, (2, name))
 
 
+def _download_badge(repository: str, filename: str, label: str, url: str) -> str:
+    """Render a Shields counter that links straight to the Wheel asset.
+
+    The badge is addressed by asset name only. Nightly and Draft Tags contain a
+    slash, which a Shields path cannot carry, and asset names are already
+    pinned to one version, so the count is effectively per release.
+    """
+    owner, separator, name = repository.partition("/")
+    if not separator or not owner or "/" in name:
+        raise ValueError("Wheel download badges require an owner/repository pair")
+    badge = (
+        "https://img.shields.io/github/downloads/"
+        f"{owner}/{name}/{quote(filename, safe='')}"
+        f"?label={quote(label + ' whl', safe='')}"
+    )
+    return f"[![{label} whl]({badge})]({url})"
+
+
 def _capability_label(row: dict[str, Any]) -> str:
     accelerators = sorted(row["accelerators"])
     if len(accelerators) != 1:
@@ -1030,26 +1048,31 @@ def _render_product_tables(
                 raise ValueError(
                     f"published Python packages have no extra for {runtime_variant!r}"
                 )
-            if wheel_cell is None:
-                wheel_links = []
-                wheel_architectures = [
-                    architecture
-                    for architecture in ("arm64", "amd64")
-                    if architecture in row["wheels"]
-                ]
-                wheel_architectures.extend(
-                    sorted(set(row["wheels"]) - set(wheel_architectures))
+            wheel_architectures = [
+                architecture
+                for architecture in ("arm64", "amd64")
+                if architecture in row["wheels"]
+            ]
+            wheel_architectures.extend(
+                sorted(set(row["wheels"]) - set(wheel_architectures))
+            )
+            download_links = []
+            for architecture in wheel_architectures:
+                wheel = row["wheels"][architecture]
+                filename = str(wheel["filename"])
+                label = _architecture_label(architecture)
+                download_links.append(
+                    _download_badge(repository, filename, label, asset_urls[filename])
+                    if link_assets
+                    else f"`{label}`"
                 )
-                for architecture in wheel_architectures:
-                    wheel = row["wheels"][architecture]
-                    filename = str(wheel["filename"])
-                    label = _architecture_label(architecture)
-                    wheel_links.append(
-                        f"[{label}]({asset_urls[filename]})"
-                        if link_assets
-                        else f"`{label}`"
-                    )
-                wheel_cell = "<br>".join(wheel_links)
+            # Keep the Wheel one click away even when PyPI installation is shown.
+            downloads_cell = "<br>".join(download_links)
+            wheel_cell = (
+                downloads_cell
+                if wheel_cell is None
+                else f"{wheel_cell}<br>{downloads_cell}"
+            )
             rendered.append(
                 "| "
                 + " | ".join(

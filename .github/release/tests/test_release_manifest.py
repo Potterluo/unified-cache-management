@@ -220,6 +220,15 @@ def _asset_urls(manifest: dict[str, object]) -> dict[str, str]:
     }
 
 
+def _download_badge(
+    filename: str, label: str, url: str, repository: str = "example/ucm"
+) -> str:
+    return (
+        f"[![{label} whl](https://img.shields.io/github/downloads/{repository}/"
+        f"{filename}?label={quote(label + ' whl', safe='')})]({url})"
+    )
+
+
 def _single_family_release_notes_manifest(
     *,
     expected_targets: dict[str, str],
@@ -477,7 +486,8 @@ def test_artifacts_and_image_receipts_form_one_mapping(tmp_path: Path) -> None:
     assert "Upstream Runtime tags<br>docker.io/vllm/vllm-openai：" in notes
     assert "Runtime tags<br>GHCR: ghcr.io/example/vllm" in notes
     assert "`v0.23.0`" in notes
-    assert f"[x86_64]({asset_urls[filename]})" in notes
+    assert _download_badge(filename, "x86_64", asset_urls[filename]) in notes
+    assert f"[x86_64]({asset_urls[filename]})" not in notes
     assert "amd64=" not in notes
     assert notes.startswith("Status: `artifacts-ready`")
     assert "# UCM" not in notes
@@ -614,7 +624,8 @@ def test_disabled_image_publication_completes_with_wheels_and_chart(
     assert all(item["targets"] == [] for item in [*final["images"], *final["families"]])
     asset_urls = _asset_urls(final)
     notes = release.render_notes(final, repository="example/ucm", asset_urls=asset_urls)
-    assert f"[x86_64]({asset_urls[filename]})" in notes
+    assert f"[x86_64]({asset_urls[filename]})" not in notes
+    assert _download_badge(filename, "x86_64", asset_urls[filename]) in notes
     assert "| — |" in notes
     assert "Images are still building" not in notes
     assert "Images:" not in notes
@@ -1016,7 +1027,8 @@ def test_release_notes_hide_pypi_until_a_complete_receipt(
     assert "## TestPyPI" not in notes
     assert "pip install" not in notes
     assert "pip download" not in notes
-    assert "[x86_64](" in notes
+    filename = "uc_manager_cuda-amd64.whl"
+    assert _download_badge(filename, "x86_64", _asset_urls(manifest)[filename]) in notes
 
 
 @pytest.mark.parametrize("version", ["1.0.0", "2.4.0rc3"])
@@ -1062,7 +1074,11 @@ def test_release_notes_show_pypi_installation_from_published_receipt(
     assert f'pip install "{meta_project}[{extra}]=={version}"' in notes
     assert "python -m" not in notes
     assert "--index-url" not in notes
-    assert "uc_manager_cuda-amd64.whl" not in notes
+    wheel_filename = "uc_manager_cuda-amd64.whl"
+    assert (
+        _download_badge(wheel_filename, "x86_64", _asset_urls(manifest)[wheel_filename])
+        in notes
+    )
     assert "pip download" not in notes
 
 
@@ -1103,10 +1119,38 @@ def test_release_notes_show_testpypi_installation_in_the_wheel_column() -> None:
         f'"{meta_project}[{extra}]=={version}"'
     ) in notes
     assert "python -m" not in notes
-    assert "uc_manager_cuda-amd64.whl" not in notes
+    wheel_filename = "uc_manager_cuda-amd64.whl"
+    assert (
+        _download_badge(wheel_filename, "x86_64", _asset_urls(manifest)[wheel_filename])
+        in notes
+    )
     assert "<details>" not in notes
     assert "mktemp" not in notes
     assert "pip download" not in notes
+
+
+def test_release_notes_keep_plain_wheel_labels_when_assets_are_not_linkable() -> None:
+    manifest = _single_family_release_notes_manifest(expected_targets={}, targets=[])
+
+    notes = release.render_notes(
+        manifest,
+        repository="example/ucm",
+        asset_urls=_asset_urls(manifest),
+        link_assets=False,
+    )
+
+    assert "`x86_64`" in notes
+    assert "img.shields.io" not in notes
+    assert "releases/download" not in notes
+
+
+def test_release_notes_reject_a_repository_without_an_owner() -> None:
+    manifest = _single_family_release_notes_manifest(expected_targets={}, targets=[])
+
+    with pytest.raises(ValueError, match="owner/repository pair"):
+        release.render_notes(
+            manifest, repository="ucm", asset_urls=_asset_urls(manifest)
+        )
 
 
 def test_release_notes_reject_published_packages_without_the_runtime_extra() -> None:
